@@ -1,0 +1,112 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+
+
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SeatStatus {
+  AVAILABLE
+  HELD
+  BOOKED
+}
+
+enum ReservationStatus {
+  HELD
+  CONFIRMED
+  EXPIRED
+  CANCELLED
+}
+
+enum PaymentStatus {
+  PENDING
+  SUCCESS
+  FAILED
+  REFUNDED
+}
+
+model User {
+  id           String        @id @default(uuid()) @db.Uuid
+  name         String
+  email        String        @unique
+  passwordHash String
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Event {
+  id           String        @id @default(uuid()) @db.Uuid
+  title        String
+  description  String
+  venue        String
+  startsAt     DateTime
+  endsAt       DateTime
+  seats        Seat[]
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@index([startsAt])
+}
+
+model Seat {
+  id           String        @id @default(uuid()) @db.Uuid
+  seatNumber   String
+  status       SeatStatus    @default(AVAILABLE)
+  eventId      String        @db.Uuid
+  event        Event         @relation(fields: [eventId], references: [id])
+  reservations Reservation[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  @@unique([eventId, seatNumber])
+  @@index([eventId, status])
+}
+
+model Reservation {
+  id             String            @id @default(uuid()) @db.Uuid
+  userId         String            @db.Uuid
+  eventId        String            @db.Uuid
+  seatId         String            @db.Uuid
+  status         ReservationStatus @default(HELD)
+  expiresAt      DateTime
+  idempotencyKey String?           @unique
+
+  user           User              @relation(fields: [userId], references: [id])
+  event          Event             @relation(fields: [eventId], references: [id])
+  seat           Seat              @relation(fields: [seatId], references: [id])
+  payment        Payment?
+
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([eventId])
+  @@index([seatId, status])
+  @@index([status, expiresAt])
+}
+
+model Payment {
+  id                String        @id @default(uuid()) @db.Uuid
+  reservationId     String        @unique @db.Uuid
+  amount            Decimal       @db.Decimal(10, 2)
+  status            PaymentStatus @default(PENDING)
+  providerReference String?       @unique
+
+  reservation       Reservation   @relation(fields: [reservationId], references: [id])
+
+  createdAt         DateTime      @default(now())
+  updatedAt         DateTime      @updatedAt
+}
